@@ -333,6 +333,19 @@ async def wait_sent(cmdr: command.CboxCommander):
         await asyncio.sleep(0)
 
 
+async def test_system_busy(manager: LifespanManager):
+    """A reply carrying SYSTEM_BUSY raises it, and the request is not sent again."""
+    cmdr = await connected()
+    created = await cmdr.create_block(sensor(setting=20))
+
+    mock_connection.NEXT_ERROR.append(ErrorCode.SYSTEM_BUSY)
+    with pytest.raises(exceptions.CommandException, match='SYSTEM_BUSY'):
+        await cmdr.write_block(sensor(created.nid, setting=21))
+
+    block = await cmdr.read_block(FirmwareBlockIdentity(nid=created.nid))
+    assert block.data['setting']['value'] == 20
+
+
 async def test_block_listener(manager: LifespanManager):
     """
     Requests that change blocks or read them all notify the block listener,

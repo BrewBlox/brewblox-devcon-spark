@@ -143,6 +143,14 @@ def parse_reset_reason(firmware_date: str, reset_reason_hex: str) -> str:
 
 
 class ResetData(enum.Enum):
+    """
+    The data byte beside the handshake's reset reason.
+
+    Mirrors the ResetData enum in SysInfo.proto, each value its number in hex as the handshake sends it.
+    test_codec_lookup checks that the two agree.
+    0x80 and up are the application's.
+    """
+
     NOT_SPECIFIED = '00'
     WATCHDOG = '01'
     CBOX_RESET = '02'
@@ -152,6 +160,9 @@ class ResetData(enum.Enum):
     FIRMWARE_UPDATE_SUCCESS = '06'
     OUT_OF_MEMORY = '07'
     FIRMWARE_UPDATE_TCP_SERVER_FAILED = '08'
+    PROVISIONING_REQUESTED = '09'
+    PROVISIONING_DONE = '0A'
+    PROVISIONING_FAILED = '0B'
 
     def __str__(self):
         return self.name
@@ -236,6 +247,9 @@ class ErrorCode(enum.Enum):
     # Invalid block identifiers
     DUPLICATE_BLOCK_ID = 60
     DUPLICATE_BLOCK_NAME = 61
+
+    # A valid request the controller cannot carry out now
+    SYSTEM_BUSY = 70
 
 
 class ReadMode(enum.Enum):

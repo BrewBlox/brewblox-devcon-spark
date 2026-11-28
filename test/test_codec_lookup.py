@@ -22,7 +22,7 @@ from google.protobuf.descriptor import Descriptor
 
 from brewblox_devcon_spark import codec
 from brewblox_devcon_spark.codec import descriptors, lookup, pb2, processor, unit_conversion
-from brewblox_devcon_spark.models import CrossPlatformResetReason, EncodedPayload, ReadMode
+from brewblox_devcon_spark.models import CrossPlatformResetReason, EncodedPayload, ReadMode, ResetData
 from test.fixtures.messages import populate
 
 BLOCK_OPTS = pb2.brewblox_pb2.msg
@@ -107,6 +107,13 @@ def test_cross_platform_reset_reason_matches_proto():
     """
     proto = {name.removeprefix('RESET_REASON_'): value for name, value in pb2.SysInfo_pb2.ResetReason.items()}
     ours = {member.name: member.value for member in CrossPlatformResetReason}
+    assert ours == proto
+
+
+def test_reset_data_matches_proto():
+    """The handshake parser's copy of SysInfo.proto's ResetData, whose values are the handshake's hex."""
+    proto = {name.removeprefix('RESET_DATA_'): f'{value:02X}' for name, value in pb2.SysInfo_pb2.ResetData.items()}
+    ours = {member.name: member.value for member in ResetData}
     assert ours == proto
 
 
