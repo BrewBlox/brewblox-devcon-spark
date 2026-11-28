@@ -267,8 +267,6 @@ def parse_enum(cls: type[enum.Enum], v: Any):
 
 
 DiscoveryType_field = Annotated[DiscoveryType, BeforeValidator(partial(parse_enum, DiscoveryType))]
-ResetReason_field = Annotated[ResetReason, BeforeValidator(partial(parse_enum, ResetReason))]
-ResetData_field = Annotated[ResetData, BeforeValidator(partial(parse_enum, ResetData))]
 Opcode_field = Annotated[Opcode, BeforeValidator(partial(parse_enum, Opcode))]
 ErrorCode_field = Annotated[ErrorCode, BeforeValidator(partial(parse_enum, ErrorCode))]
 ReadMode_field = Annotated[ReadMode, BeforeValidator(partial(parse_enum, ReadMode))]
@@ -494,10 +492,15 @@ class HandshakeMessage(BaseModel):
     @model_validator(mode='after')
     def parse_reset_enums(self) -> Self:
         self.reset_reason = parse_reset_reason(self.firmware_date, self.reset_reason_hex)
+        if self.reset_reason == 'PANIC' and self.reset_data_hex != '00':
+            # A Spark 2 or 3's panic leaves Device OS's panic code as data, which ResetData does not name
+            self.reset_data = self.reset_data_hex
+            return self
         try:
             self.reset_data = str(ResetData(self.reset_data_hex.upper()))
-        except Exception:
-            self.reset_data = str(ResetData.NOT_SPECIFIED)
+        except ValueError:
+            # 0x80 and up are the application's, which ResetData does not name either
+            self.reset_data = self.reset_data_hex
         return self
 
 
