@@ -143,6 +143,14 @@ def parse_reset_reason(firmware_date: str, reset_reason_hex: str) -> str:
 
 
 class ResetData(enum.Enum):
+    """
+    The data byte beside the handshake's reset reason.
+
+    Mirrors the ResetData enum in SysInfo.proto, each value its number in hex as the handshake sends it.
+    test_codec_lookup checks that the two agree.
+    0x80 and up are the application's.
+    """
+
     NOT_SPECIFIED = '00'
     WATCHDOG = '01'
     CBOX_RESET = '02'
@@ -152,6 +160,9 @@ class ResetData(enum.Enum):
     FIRMWARE_UPDATE_SUCCESS = '06'
     OUT_OF_MEMORY = '07'
     FIRMWARE_UPDATE_TCP_SERVER_FAILED = '08'
+    PROVISIONING_REQUESTED = '09'
+    PROVISIONING_DONE = '0A'
+    PROVISIONING_FAILED = '0B'
 
     def __str__(self):
         return self.name
@@ -237,6 +248,9 @@ class ErrorCode(enum.Enum):
     DUPLICATE_BLOCK_ID = 60
     DUPLICATE_BLOCK_NAME = 61
 
+    # A valid request the controller cannot carry out now
+    SYSTEM_BUSY = 70
+
 
 class ReadMode(enum.Enum):
     DEFAULT = 0
@@ -253,8 +267,6 @@ def parse_enum(cls: type[enum.Enum], v: Any):
 
 
 DiscoveryType_field = Annotated[DiscoveryType, BeforeValidator(partial(parse_enum, DiscoveryType))]
-ResetReason_field = Annotated[ResetReason, BeforeValidator(partial(parse_enum, ResetReason))]
-ResetData_field = Annotated[ResetData, BeforeValidator(partial(parse_enum, ResetData))]
 Opcode_field = Annotated[Opcode, BeforeValidator(partial(parse_enum, Opcode))]
 ErrorCode_field = Annotated[ErrorCode, BeforeValidator(partial(parse_enum, ErrorCode))]
 ReadMode_field = Annotated[ReadMode, BeforeValidator(partial(parse_enum, ReadMode))]
@@ -480,10 +492,15 @@ class HandshakeMessage(BaseModel):
     @model_validator(mode='after')
     def parse_reset_enums(self) -> Self:
         self.reset_reason = parse_reset_reason(self.firmware_date, self.reset_reason_hex)
+        if self.reset_reason == 'PANIC' and self.reset_data_hex != '00':
+            # A Spark 2 or 3's panic leaves Device OS's panic code as data, which ResetData does not name
+            self.reset_data = self.reset_data_hex
+            return self
         try:
             self.reset_data = str(ResetData(self.reset_data_hex.upper()))
-        except Exception:
-            self.reset_data = str(ResetData.NOT_SPECIFIED)
+        except ValueError:
+            # 0x80 and up are the application's, which ResetData does not name either
+            self.reset_data = self.reset_data_hex
         return self
 
 

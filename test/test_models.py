@@ -37,7 +37,7 @@ def test_parse_reset_reason(firmware_date: str, reset_reason_hex: str, expected:
     assert parse_reset_reason(firmware_date, reset_reason_hex) == expected
 
 
-def handshake(firmware_date: str, reset_reason_hex: str) -> HandshakeMessage:
+def handshake(firmware_date: str, reset_reason_hex: str, reset_data_hex: str = '00') -> HandshakeMessage:
     return HandshakeMessage(
         name='BREWBLOX',
         firmware_version='ba1913ef',
@@ -47,7 +47,7 @@ def handshake(firmware_date: str, reset_reason_hex: str) -> HandshakeMessage:
         system_version='5.5.0',
         platform='esp32',
         reset_reason_hex=reset_reason_hex,
-        reset_data_hex='00',
+        reset_data_hex=reset_data_hex,
         device_id='a8032af2fda0',
     )
 
@@ -61,3 +61,33 @@ def test_handshake_reset_reason_by_firmware_date():
 def test_handshake_never_fails_on_reset_reason():
     # The old parser raised here, and the handshake was dropped
     assert handshake(CUTOFF, 'ff').reset_reason == 'UNKNOWN'
+
+
+@pytest.mark.parametrize(
+    'reset_reason_hex,reset_data_hex,expected',
+    [
+        # As a Spark 4 reports them since firmware bbfc82ac, in lowercase hex
+        ('16', '02', ('USER_REQUESTED', 'CBOX_RESET')),
+        ('13', '03', ('FACTORY_RESET', 'CBOX_FACTORY_RESET')),
+        ('16', '09', ('USER_REQUESTED', 'PROVISIONING_REQUESTED')),
+        ('16', '0a', ('USER_REQUESTED', 'PROVISIONING_DONE')),
+        ('16', '0b', ('USER_REQUESTED', 'PROVISIONING_FAILED')),
+        ('17', '02', ('FIRMWARE_UPDATE_ABORTED', 'CBOX_RESET')),
+        # A panic's data is Device OS's panic code on a Spark 2 or 3, given as it came
+        ('04', '0a', ('PANIC', '0a')),
+        # A Spark 4's panic gives no data
+        ('04', '00', ('PANIC', 'NOT_SPECIFIED')),
+        # Data without a name never fails the handshake: 0x80 and up is the application's
+        ('03', '80', ('SOFTWARE', '80')),
+        ('03', 'zz', ('SOFTWARE', 'zz')),
+    ],
+)
+def test_handshake_reset_data(reset_reason_hex: str, reset_data_hex: str, expected: tuple[str, str]):
+    message = handshake(CUTOFF, reset_reason_hex, reset_data_hex)
+    assert (message.reset_reason, message.reset_data) == expected
+
+
+def test_handshake_panic_data_before_cutoff():
+    # Firmware before the cutoff gives Particle's own reason codes, which name the panic as well
+    message = handshake(BEFORE, '82', '01')
+    assert (message.reset_reason, message.reset_data) == ('PANIC', '01')
